@@ -53,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -78,6 +79,8 @@ import kotlinx.serialization.json.contentOrNull
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppShell(viewModel: MainViewModel) {
+    var showProjectInputs by remember { mutableStateOf(false) }
+    var approvalsProjectFilter by remember { mutableStateOf<String?>(null) }
     val selectedTab by viewModel.selectedTab.collectAsState()
     val authState by viewModel.authState.collectAsState()
     val sharedSnapshot by viewModel.sharedSnapshot.collectAsState()
@@ -162,6 +165,8 @@ fun AppShell(viewModel: MainViewModel) {
     var showApprovalsModal by remember { mutableStateOf(false) }
     var showSearchPopupModal by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = showProjectInputs) { showProjectInputs = false }
+
     if (showSharedWorkspace && authState is AuthState.Authenticated && (authState as AuthState.Authenticated).session.testMembership != null) {
         SharedTestScreen(viewModel, onBack = { showSharedWorkspace = false })
         return
@@ -200,7 +205,7 @@ fun AppShell(viewModel: MainViewModel) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!showProjectInputs) TopAppBar(
                 title = {
                     val serverRoleRaw = (sharedSnapshot?.get("membership") as? kotlinx.serialization.json.JsonObject)
                         ?.get("role")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
@@ -424,6 +429,7 @@ fun AppShell(viewModel: MainViewModel) {
             )
         },
         floatingActionButton = {
+            if (!showProjectInputs) {
             SmallFloatingActionButton(
                 onClick = { showSearchPopupModal = true },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -437,8 +443,10 @@ fun AppShell(viewModel: MainViewModel) {
                     modifier = Modifier.size(20.dp)
                 )
             }
+            }
         },
         bottomBar = {
+            if (!showProjectInputs) {
             NavigationBar {
                 NavigationBarItem(
                     selected = selectedTab == 0,
@@ -471,11 +479,12 @@ fun AppShell(viewModel: MainViewModel) {
                     label = { Text("Profile", style = MaterialTheme.typography.labelSmall, maxLines = 1) }
                 )
             }
+            }
         }
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(modifier = if (showProjectInputs) Modifier else Modifier.padding(innerPadding)) {
             // Keep project scope visible anywhere it filters project-linked records.
-            if (selectedTab == 0 || selectedTab == 1 || selectedTab == 2) {
+            if (!showProjectInputs && (selectedTab == 0 || selectedTab == 2)) {
                 com.example.myapplication.ui.components.ProjectFilterDropdown(
                     selectedProjectId = activeProjectFilter,
                     onProjectSelected = { viewModel.scmsRepository.selectProject(it) },
@@ -547,7 +556,7 @@ fun AppShell(viewModel: MainViewModel) {
                     viewDepartment = viewDepartment,
                     lifecycleWorkspace = lifecycleWorkspace,
                     onOpenDepartmentRecords = { viewModel.selectTab(2) },
-                    onOpenApprovals = { showApprovalsModal = true },
+                    onOpenApprovals = { approvalsProjectFilter = null; showApprovalsModal = true },
                     canReopenSharedTask = { id ->
                         val task = com.example.myapplication.data.model.SharedAccess.rows(sharedSnapshot, "tasks")
                             .firstOrNull { com.example.myapplication.data.model.SharedAccess.text(it, "id") == id }
@@ -555,7 +564,13 @@ fun AppShell(viewModel: MainViewModel) {
                     },
                     isSharedBusy = isAuth && sharedBusy
                 )
-                1 -> ProjectAnalysisScreen(
+                1 -> if (showProjectInputs) ProjectInputsMobileScreen(
+                    viewModel = viewModel,
+                    sharedSnapshot = sharedSnapshot,
+                    onBack = { showProjectInputs = false },
+                    initialProjectId = activeProjectFilter.takeIf { it != "ALL" },
+                    initialProjectReference = projectCatalog.firstOrNull { it.id == activeProjectFilter }?.reference
+                ) else ProjectAnalysisScreen(
                     scmsRepository = viewModel.scmsRepository,
                     selectedProjectId = activeProjectFilter,
                     projectCatalog = projectCatalog,
@@ -564,8 +579,24 @@ fun AppShell(viewModel: MainViewModel) {
                     lifecycleWorkspace = lifecycleWorkspace,
                     viewDepartment = viewDepartment,
                     onOpenBusinessWorkspace = { section -> businessInitialView = section; showBusinessWorkspace = true },
-                    onOpenDepartmentRecords = { viewModel.selectTab(2) },
-                    onOpenApprovals = { showApprovalsModal = true }
+                    onSelectProject = { viewModel.scmsRepository.selectProject(it) },
+                    onOpenDepartmentRecords = { projectId ->
+                        viewModel.scmsRepository.selectProject(projectId)
+                        viewModel.selectTab(2)
+                    },
+                    onOpenApprovals = { projectId ->
+                        viewModel.scmsRepository.selectProject(projectId)
+                        approvalsProjectFilter = projectId
+                        showApprovalsModal = true
+                    },
+                    onOpenProjectInputs = { projectId ->
+                        viewModel.scmsRepository.selectProject(projectId)
+                        showProjectInputs = true
+                    },
+                    onOpenProjectDocuments = { projectId ->
+                        viewModel.scmsRepository.selectProject(projectId)
+                        viewModel.selectTab(3)
+                    }
                 )
                 2 -> DepartmentRecordsHubScreen(
                     scmsRepository = viewModel.scmsRepository,
@@ -577,7 +608,8 @@ fun AppShell(viewModel: MainViewModel) {
                     mainViewModel = viewModel,
                     projectCatalog = projectCatalog,
                     onOpenVault = { viewModel.selectTab(3) },
-                    onOpenBusinessWorkspace = { section -> businessInitialView = section; showBusinessWorkspace = true }
+                    onOpenBusinessWorkspace = { section -> businessInitialView = section; showBusinessWorkspace = true },
+                    onOpenApprovals = { approvalsProjectFilter = null; showApprovalsModal = true }
                 )
                 3 -> DocumentControlScreen(
                     scmsRepository = viewModel.scmsRepository,
@@ -666,7 +698,7 @@ fun AppShell(viewModel: MainViewModel) {
             onNavigateToRoute = { route ->
                 showScannerModal = false
                 when (route) {
-                    "approvals" -> showApprovalsModal = true
+                    "approvals" -> { approvalsProjectFilter = null; showApprovalsModal = true }
                     "inventory", "records", "receiving", "assets", "bom", "qa", "quality" -> viewModel.selectTab(1)
                     "search" -> viewModel.selectTab(2)
                     "documents", "docs", "security" -> viewModel.selectTab(3)
@@ -701,7 +733,10 @@ fun AppShell(viewModel: MainViewModel) {
             ApprovalsScreen(
                 scmsRepository = viewModel.scmsRepository,
                 isAuthenticated = authState is AuthState.Authenticated,
-                onBack = { showApprovalsModal = false }
+                onBack = { showApprovalsModal = false },
+                viewModel = viewModel,
+                sharedSnapshot = sharedSnapshot,
+                projectIdFilter = approvalsProjectFilter
             )
         }
     }

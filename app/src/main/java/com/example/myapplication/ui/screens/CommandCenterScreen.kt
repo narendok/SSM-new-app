@@ -206,7 +206,9 @@ fun CommandCenterScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showApprovalsScreen = true },
+                    .clickable {
+                        if (onOpenApprovals != null) onOpenApprovals.invoke() else showApprovalsScreen = true
+                    },
                 color = if (pendingApprovalsCount > 0) Color(0xFFFFF3E0) else MaterialTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(10.dp),
                 border = androidx.compose.foundation.BorderStroke(
@@ -276,7 +278,7 @@ fun CommandCenterScreen(
                         }
                     }
                     FilledTonalButton(
-                        onClick = { showApprovalsScreen = true },
+                        onClick = { if (onOpenApprovals != null) onOpenApprovals.invoke() else showApprovalsScreen = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.height(28.dp)

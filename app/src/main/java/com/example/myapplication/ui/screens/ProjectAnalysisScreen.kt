@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.launch
+
+internal fun projectWorkQuickActionKeys(departmentCode: String): List<String> = when (departmentCode.uppercase()) {
+    "SAL", "EHW", "FW", "SW", "MECH" -> listOf("records", "requirements", "reviews", "analysis")
+    "HR", "OPS", "HROPS" -> listOf("records", "documents", "reviews", "analysis")
+    else -> listOf("records", "reviews", "analysis")
+}
 
 /**
  * Dedicated Project Analysis Screen (Tab 2)
@@ -43,30 +51,38 @@ fun ProjectAnalysisScreen(
     lifecycleWorkspace: JsonObject? = null,
     viewDepartment: String? = null,
     onOpenBusinessWorkspace: ((String) -> Unit)? = null,
-    onOpenDepartmentRecords: (() -> Unit)? = null,
-    onOpenApprovals: (() -> Unit)? = null
+    onSelectProject: ((String) -> Unit)? = null,
+    onOpenDepartmentRecords: ((String) -> Unit)? = null,
+    onOpenApprovals: ((String) -> Unit)? = null,
+    onOpenProjectInputs: ((String) -> Unit)? = null,
+    onOpenProjectDocuments: ((String) -> Unit)? = null
 ) {
     val stages by scmsRepository.apqpStages.collectAsState()
     val tasks by scmsRepository.tasks.collectAsState()
     val documents by scmsRepository.documents.collectAsState()
+    val workListState = rememberLazyListState()
+    val workScope = rememberCoroutineScope()
+    var projectSearch by remember { mutableStateOf("") }
+    val workProjects = remember(projectCatalog) { projectCatalog.filterNot { it.id == "ALL" } }
+    val visibleProjects = remember(workProjects, projectSearch) {
+        workProjects.filter { project ->
+            projectSearch.isBlank() || listOf(project.reference, project.title, project.client, project.stage, project.status)
+                .any { it.contains(projectSearch, ignoreCase = true) }
+        }
+    }
     val activeProjectObj = projectCatalog.firstOrNull { it.id == selectedProjectId }
         ?: AutomotiveProjects.all.firstOrNull { it.id == selectedProjectId }
-
-    if (isAuthenticated && selectedProjectId == "ALL") {
-        DepartmentAnalyticsOverview(
-            snapshot = sharedSnapshot,
-            viewDepartment = viewDepartment,
-            onOpenBusinessWorkspace = onOpenBusinessWorkspace,
-            onOpenDepartmentRecords = onOpenDepartmentRecords,
-            onOpenApprovals = onOpenApprovals
-        )
-        return
-    }
 
     if (isAuthenticated) {
         val membership = sharedSnapshot?.get("membership") as? JsonObject
         val authenticatedRole = membership?.let { SharedAccess.text(it, "role") }.orEmpty()
-        val departmentCodeRaw = membership?.let { SharedAccess.text(it, "department_code") }.orEmpty().uppercase()
+        val departmentCodeRaw = sharedSnapshot?.let { snapshot ->
+            viewDepartment?.let { selectedId ->
+                SharedAccess.rows(snapshot, "departments")
+                    .firstOrNull { SharedAccess.text(it, "id") == selectedId }
+                    ?.let { SharedAccess.text(it, "code") }
+            }
+        }.orEmpty().ifBlank { membership?.let { SharedAccess.text(it, "department_code") }.orEmpty() }.uppercase()
         val departmentCode = when (departmentCodeRaw) {
             "EFW" -> "FW"
             "CSW" -> "SW"
@@ -135,10 +151,121 @@ fun ProjectAnalysisScreen(
                 }
             }.orEmpty()
         LazyColumn(
+            state = workListState,
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             contentPadding = PaddingValues(top = 10.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item(key = "work-project-search") {
+                OutlinedTextField(
+                    value = projectSearch,
+                    onValueChange = { projectSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    placeholder = { Text("Search all projects") },
+                    label = { Text("Projects") },
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+            item(key = "work-project-list-heading") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Projects", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("${visibleProjects.size} of ${workProjects.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (visibleProjects.isEmpty()) {
+                item(key = "work-project-empty") {
+                    Text("No projects match that search.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(visibleProjects, key = { "work-project-${it.id}" }) { project ->
+                val isSelected = project.id == selectedProjectId
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = androidx.compose.foundation.BorderStroke(
+                        if (isSelected) 1.5.dp else 1.dp,
+                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(
+                            Modifier.fillMaxWidth().clickable {
+                                onSelectProject?.invoke(project.id)
+                                workScope.launch { workListState.animateScrollToItem(2 + visibleProjects.size) }
+                            },
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(project.reference, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(project.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(project.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                listOf(project.client, project.stage).filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (isSelected) "Selected · analysis below" else "Open project analysis",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        val actionKeys = projectWorkQuickActionKeys(departmentCode)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            actionKeys.chunked(2).forEach { rowActions ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowActions.forEach { key ->
+                                        val label = when (key) {
+                                            "records" -> "Records"
+                                            "requirements" -> "Reqs & SOR"
+                                            "documents" -> "Documents"
+                                            "reviews" -> "Reviews"
+                                            else -> "Analysis"
+                                        }
+                                        val action: () -> Unit = when (key) {
+                                            "records" -> ({ onOpenDepartmentRecords?.invoke(project.id) })
+                                            "requirements" -> ({ onOpenProjectInputs?.invoke(project.id) })
+                                            "documents" -> ({ onOpenProjectDocuments?.invoke(project.id) })
+                                            "reviews" -> ({ onOpenApprovals?.invoke(project.id) })
+                                            else -> ({
+                                                onSelectProject?.invoke(project.id)
+                                                workScope.launch { workListState.animateScrollToItem(2 + visibleProjects.size) }
+                                            })
+                                        }
+                                        OutlinedButton(
+                                            onClick = action,
+                                            modifier = Modifier.weight(1f),
+                                            enabled = when (key) {
+                                                "records" -> onOpenDepartmentRecords != null
+                                                "requirements" -> onOpenProjectInputs != null
+                                                "documents" -> onOpenProjectDocuments != null
+                                                "reviews" -> onOpenApprovals != null
+                                                else -> true
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                                        ) {
+                                            val icon = when (key) {
+                                                "records" -> Icons.Default.ListAlt
+                                                "requirements", "documents" -> Icons.Default.Description
+                                                "reviews" -> Icons.Default.FactCheck
+                                                else -> Icons.Default.Analytics
+                                            }
+                                            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(3.dp))
+                                            Text(label, fontSize = 10.sp, maxLines = 1)
+                                        }
+                                    }
+                                    if (rowActions.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -146,7 +273,7 @@ fun ProjectAnalysisScreen(
                         Text(activeProjectObj?.title ?: "Select a permitted project", style = MaterialTheme.typography.bodyMedium)
                         Text(
                             if (selectedProjectId == "ALL") "Choose one project to see its authorized tasks and linked records."
-                            else "${sharedTasks.size} authorized tasks · ${sharedRecords.size} linked records. Stage progress and approvals are not shown until a shared execution-state feed is available.",
+                            else "${sharedTasks.size} authorized tasks · ${sharedRecords.size} linked records. Stage review and advance controls are not available in this mobile view yet.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -157,10 +284,14 @@ fun ProjectAnalysisScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Lifecycle from shared project record", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text("Current stage: ${currentStage.ifBlank { "Not recorded" }}", style = MaterialTheme.typography.bodySmall)
-                        if (projectTrack.isNotBlank()) Text("Track: $projectTrack", style = MaterialTheme.typography.bodySmall)
-                        Text("Completed stages recorded: ${completedStages.size}${if (completedStages.isNotEmpty()) " · ${completedStages.joinToString(" · ")}" else ""}", style = MaterialTheme.typography.bodySmall)
-                        Text("Dependencies: ${dependencies.ifBlank { "Not recorded in the shared project record" }}", style = MaterialTheme.typography.bodySmall)
+                        if (selectedProjectId == "ALL") {
+                            Text("Select one project in the top project selector to load its stage, progress, dependencies, tasks and linked records.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Text("Current stage: ${currentStage.ifBlank { "Not recorded" }}", style = MaterialTheme.typography.bodySmall)
+                            if (projectTrack.isNotBlank()) Text("Track: $projectTrack", style = MaterialTheme.typography.bodySmall)
+                            Text("Completed stages recorded: ${completedStages.size}${if (completedStages.isNotEmpty()) " · ${completedStages.joinToString(" · ")}" else ""}", style = MaterialTheme.typography.bodySmall)
+                            Text("Dependencies: ${dependencies.ifBlank { "Not recorded in the shared project record" }}", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

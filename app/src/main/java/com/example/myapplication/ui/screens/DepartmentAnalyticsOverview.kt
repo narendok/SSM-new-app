@@ -27,7 +27,8 @@ fun DepartmentAnalyticsOverview(
     viewDepartment: String?,
     onOpenBusinessWorkspace: ((String) -> Unit)?,
     onOpenDepartmentRecords: (() -> Unit)?,
-    onOpenApprovals: (() -> Unit)?
+    onOpenApprovals: (() -> Unit)?,
+    onOpenProjectInputs: (() -> Unit)? = null
 ) {
     val member = snapshot?.get("membership") as? JsonObject
     val role = member?.let { SharedAccess.text(it, "role") }.orEmpty()
@@ -90,6 +91,13 @@ fun DepartmentAnalyticsOverview(
                     Text("Department analytics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(if (isAdmin && viewDepartment == null) "Admin · All departments" else "$departmentCode · Authorized view", style = MaterialTheme.typography.bodyMedium)
                     Text("Choose a project in the top selector to see project lifecycle analysis. This view summarizes only authorized department data.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (onOpenProjectInputs != null) {
+            item {
+                OutlinedButton(onClick = onOpenProjectInputs, modifier = Modifier.fillMaxWidth()) {
+                    Text("Project Requirements & SOR")
                 }
             }
         }

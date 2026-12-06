@@ -204,12 +204,110 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _sharedBusy.value = false
         }
     }
+
+    /** Keeps an imported SOR as a private, checksum-verified original on its existing source record. */
+    suspend fun attachSorOriginalToRecord(
+        recordId: String,
+        projectId: String?,
+        departmentId: String,
+        sourceTitle: String,
+        originalName: String,
+        contentType: String,
+        bytes: ByteArray
+    ): String {
+        if (_sharedBusy.value) throw IllegalStateException("Another shared save is in progress. Wait and retry.")
+        _sharedBusy.value = true
+        _sharedError.value = null
+        try {
+            require(BuildConfig.SCMS_BACKEND == "staging") { "Private SOR attachment is enabled only in the shared TEST workspace." }
+            require(recordId.isNotBlank() && departmentId.isNotBlank() && sourceTitle.isNotBlank()) { "Select a source record first." }
+            require(originalName.isNotBlank() && contentType.isNotBlank()) { "Choose a readable SOR file." }
+            require(bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024) { "SOR file must be between 1 byte and 25 MB." }
+            val userId = (authState.value as? AuthState.Authenticated)?.session?.user?.id
+                ?: throw SecurityException("Sign in to the shared workspace first.")
+            val token = authRepository.validAccessToken()
+            val checksum = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val signature = "sor-source:$recordId:${projectId.orEmpty()}:$originalName:$checksum"
+            val documentRequestId = secureStorage.sharedRequestId(userId, signature)
+            val fileRequestId = secureStorage.sharedRequestId(userId, "$signature:original")
+            val documentPayload = buildJsonObject {
+                put("title", "Customer SOR · $sourceTitle")
+                put("documentType", "Customer SOR")
+                put("scope", if (projectId.isNullOrBlank()) "department" else "internal")
+                put("departmentId", departmentId)
+                if (!projectId.isNullOrBlank()) put("projectId", projectId)
+                put("recordId", recordId)
+            }
+            val documentReceipt = sharedRepository.registerDocument(token, documentPayload, documentRequestId)
+            val documentId = documentReceipt["id"]?.jsonPrimitive?.contentOrNull
+                ?: throw IllegalStateException("Private SOR reference was not returned.")
+            val fileId = supabaseClient.registerControlledOriginal(
+                documentId = documentId, revision = "01", originalName = originalName,
+                contentType = contentType, bytes = bytes, accessToken = token, requestId = fileRequestId
+            ).getOrThrow()
+            secureStorage.completeSharedRequest(userId, signature)
+            secureStorage.completeSharedRequest(userId, "$signature:original")
+            _sharedSnapshot.value = sharedRepository.load(authRepository.validAccessToken())
+            return fileId
+        } catch (e: Exception) {
+            _sharedError.value = e.message ?: "SOR attachment failed. Retry with the same file."
+            throw e
+        } finally { _sharedBusy.value = false }
+    }
     private val _sharedSnapshot = MutableStateFlow<JsonObject?>(null)
     val sharedSnapshot: StateFlow<JsonObject?> = _sharedSnapshot.asStateFlow()
     private val _orgConfig = MutableStateFlow<JsonObject?>(null)
     val orgConfig: StateFlow<JsonObject?> = _orgConfig.asStateFlow()
     private val _customerChanges = MutableStateFlow<JsonObject?>(null)
     val customerChanges: StateFlow<JsonObject?> = _customerChanges.asStateFlow()
+    private val _projectInputs = MutableStateFlow<JsonObject?>(null)
+    val projectInputs: StateFlow<JsonObject?> = _projectInputs.asStateFlow()
+    private val _projectInputsBusy = MutableStateFlow(false)
+    val projectInputsBusy: StateFlow<Boolean> = _projectInputsBusy.asStateFlow()
+    private val _projectInputsError = MutableStateFlow<String?>(null)
+    val projectInputsError: StateFlow<String?> = _projectInputsError.asStateFlow()
+    fun refreshProjectInputs() {
+        if (BuildConfig.SCMS_BACKEND != "staging" || authState.value !is AuthState.Authenticated || _projectInputsBusy.value) return
+        _projectInputsBusy.value = true
+        _projectInputsError.value = null
+        viewModelScope.launch {
+            try {
+                _projectInputs.value = sharedRepository.loadProjectInputs(authRepository.validAccessToken())
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _projectInputsError.value = e.message ?: "Shared requirement sheets could not be loaded"
+            } finally { _projectInputsBusy.value = false }
+        }
+    }
+    fun mutateProjectInput(action: String, payload: JsonObject, onComplete: (Result<JsonObject>) -> Unit = {}) {
+        if (BuildConfig.SCMS_BACKEND != "staging") {
+            val failure = IllegalStateException("Shared requirement editing is enabled only in the TEST workspace")
+            _projectInputsError.value = failure.message
+            onComplete(Result.failure(failure))
+            return
+        }
+        if (authState.value !is AuthState.Authenticated) {
+            val failure = SecurityException("Sign in to the shared workspace first")
+            _projectInputsError.value = failure.message
+            onComplete(Result.failure(failure))
+            return
+        }
+        if (_projectInputsBusy.value) return
+        _projectInputsBusy.value = true
+        _projectInputsError.value = null
+        viewModelScope.launch {
+            val result = runCatching {
+                val token = authRepository.validAccessToken()
+                val receipt = sharedRepository.mutateProjectInput(token, action, payload)
+                _projectInputs.value = sharedRepository.loadProjectInputs(token)
+                receipt
+            }
+            result.exceptionOrNull()?.let { _projectInputsError.value = it.message ?: "Shared requirement update failed" }
+            _projectInputsBusy.value = false
+            onComplete(result)
+        }
+    }
     private val _lifecycleWorkspace = MutableStateFlow<JsonObject?>(null)
     val lifecycleWorkspace: StateFlow<JsonObject?> = _lifecycleWorkspace.asStateFlow()
     private val _lifecycleWorkspaceError = MutableStateFlow<String?>(null)
@@ -397,6 +495,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val travelPolicySaving: StateFlow<Boolean> = _travelPolicySaving.asStateFlow()
     private val _travelPolicySaveMessage = MutableStateFlow<String?>(null)
     val travelPolicySaveMessage: StateFlow<String?> = _travelPolicySaveMessage.asStateFlow()
+    private val _effectiveTravelPolicy = MutableStateFlow<JsonObject?>(null)
+    val effectiveTravelPolicy: StateFlow<JsonObject?> = _effectiveTravelPolicy.asStateFlow()
+    private val _effectiveTravelPolicyError = MutableStateFlow<String?>(null)
+    val effectiveTravelPolicyError: StateFlow<String?> = _effectiveTravelPolicyError.asStateFlow()
+    private val _effectiveTravelPolicyBusy = MutableStateFlow(false)
+    val effectiveTravelPolicyBusy: StateFlow<Boolean> = _effectiveTravelPolicyBusy.asStateFlow()
+    private var effectiveTravelPolicyScope: String? = null
     private var expenseOptionsScope: String? = null
     fun refreshExpenseCategories(departmentId: String?, organizationId: String?, force: Boolean = false) {
         val scope = departmentId?.takeIf { it.isNotBlank() }
@@ -464,6 +569,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try { val policy=businessRepository.loadTravelPolicy(authRepository.validAccessToken(),departmentId);if(epoch==sharedEpoch){_travelPolicy.value=policy;_travelPolicyError.value=null} }
             catch(e:Exception){if(e is kotlinx.coroutines.CancellationException) throw e;if(epoch==sharedEpoch){_travelPolicy.value=null;_travelPolicyError.value=e.message ?: "Travel policy could not be loaded"}}
+        }
+    }
+    fun refreshEffectiveTravelPolicy(departmentId:String?,travelDate:String,force:Boolean=false) {
+        val department = departmentId?.takeIf(String::isNotBlank) ?: return
+        if (authState.value !is AuthState.Authenticated) return
+        val scope = "$department|$travelDate"
+        if (!force && effectiveTravelPolicyScope == scope && (_effectiveTravelPolicy.value != null || _effectiveTravelPolicyError.value != null || _effectiveTravelPolicyBusy.value)) return
+        effectiveTravelPolicyScope = scope
+        _effectiveTravelPolicy.value = null
+        _effectiveTravelPolicyError.value = null
+        _effectiveTravelPolicyBusy.value = true
+        val epoch = sharedEpoch
+        viewModelScope.launch {
+            try {
+                val policy = businessRepository.loadEffectiveTravelPolicy(authRepository.validAccessToken(), department, travelDate)
+                if (epoch == sharedEpoch && effectiveTravelPolicyScope == scope) _effectiveTravelPolicy.value = policy
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (epoch == sharedEpoch && effectiveTravelPolicyScope == scope) _effectiveTravelPolicyError.value = e.message ?: "Effective travel policy could not be checked"
+            } finally {
+                if (epoch == sharedEpoch && effectiveTravelPolicyScope == scope) _effectiveTravelPolicyBusy.value = false
+            }
         }
     }
     fun saveTravelPolicy(departmentId:String?,value:JsonObject,version:Int,publish:Boolean) {
@@ -632,6 +759,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Authenticated write with a receipt for flows that must not report success optimistically. */
+    fun mutateSharedWorkspaceWithReceipt(action: String, payload: JsonObject, onComplete: (Result<JsonObject>) -> Unit) {
+        if (BuildConfig.SCMS_BACKEND != "staging") {
+            onComplete(Result.failure(IllegalStateException("Shared workspace writes are restricted to TEST."))); return
+        }
+        val userId = (authState.value as? AuthState.Authenticated)?.session?.user?.id
+        if (userId.isNullOrBlank()) {
+            onComplete(Result.failure(SecurityException("Sign in to the shared workspace first."))); return
+        }
+        if (_sharedBusy.value) {
+            onComplete(Result.failure(IllegalStateException("Another shared save is still running."))); return
+        }
+        val signature = "shared-receipt:$action:${payload}"
+        val requestId = try { secureStorage.sharedRequestId(userId, signature) } catch (e: Exception) {
+            onComplete(Result.failure(IllegalStateException("Could not preserve a safe retry ID. Nothing was sent.", e))); return
+        }
+        val epoch = sharedEpoch
+        _sharedBusy.value = true
+        _sharedError.value = null
+        viewModelScope.launch {
+            val result = runCatching {
+                val receipt = sharedRepository.mutateWithReceipt(authRepository.validAccessToken(), action, payload, requestId)
+                require(receipt["id"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true) { "Shared save returned no receipt." }
+                if (epoch == sharedEpoch) {
+                    secureStorage.completeSharedRequest(userId, signature)
+                    _sharedSaved.value++
+                    _sharedSnapshot.value = sharedRepository.load(authRepository.validAccessToken())
+                }
+                receipt
+            }
+            result.exceptionOrNull()?.let { if (epoch == sharedEpoch) _sharedError.value = it.message ?: "Shared save failed; retry is safe." }
+            if (epoch == sharedEpoch) _sharedBusy.value = false
+            onComplete(result)
+        }
+    }
+
+    fun updateSharedPartCosting(recordId: String, expectedUpdatedAt: String, unitCost: Double,
+        currency: String, leadTimeWeeks: Double, supplierId: String?, onComplete: (Result<JsonObject>) -> Unit) {
+        if (BuildConfig.SCMS_BACKEND != "staging" || authState.value !is AuthState.Authenticated) {
+            onComplete(Result.failure(SecurityException("Sign in to the shared TEST workspace first."))); return
+        }
+        if (_sharedInventoryBusy.value) { onComplete(Result.failure(IllegalStateException("Another inventory action is running."))); return }
+        val epoch = sharedEpoch
+        _sharedInventoryBusy.value = true
+        viewModelScope.launch {
+            val result = runCatching {
+                val token = authRepository.validAccessToken()
+                val receipt = sharedInventoryRepository.updatePartCosting(recordId, expectedUpdatedAt, unitCost, currency, leadTimeWeeks, supplierId, token)
+                _sharedSnapshot.value = sharedRepository.load(token)
+                _sharedInventorySnapshot.value = sharedInventoryRepository.load(token)
+                receipt
+            }
+            result.exceptionOrNull()?.let { if (epoch == sharedEpoch) _sharedInventoryError.value = it.message ?: "Purchasing costing update failed." }
+            if (epoch == sharedEpoch) _sharedInventoryBusy.value = false
+            onComplete(result)
+        }
+    }
+
+    fun releaseSharedProjectBom(recordId: String, expectedUpdatedAt: String, onComplete: (Result<JsonObject>) -> Unit) {
+        if (BuildConfig.SCMS_BACKEND != "staging" || authState.value !is AuthState.Authenticated) {
+            onComplete(Result.failure(SecurityException("Sign in to the shared TEST workspace first."))); return
+        }
+        if (_sharedInventoryBusy.value) { onComplete(Result.failure(IllegalStateException("Another inventory action is running."))); return }
+        val epoch = sharedEpoch
+        _sharedInventoryBusy.value = true
+        viewModelScope.launch {
+            val result = runCatching {
+                val token = authRepository.validAccessToken()
+                val receipt = sharedInventoryRepository.releaseProjectBom(recordId, expectedUpdatedAt, token)
+                _sharedSnapshot.value = sharedRepository.load(token)
+                receipt
+            }
+            result.exceptionOrNull()?.let { if (epoch == sharedEpoch) _sharedInventoryError.value = it.message ?: "BOM release is blocked by shared review gates." }
+            if (epoch == sharedEpoch) _sharedInventoryBusy.value = false
+            onComplete(result)
+        }
+    }
+
     init {
         viewModelScope.launch {
             var priorIdentity: String? = null
@@ -645,6 +850,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _expenseCategories.value = emptyList(); _expenseServices.value = emptyList(); _expenseSuppliers.value = emptyList(); expenseOptionsScope = null
                 _expenseCatalogueBusy.value = false; _expenseCatalogueLoaded.value = false; _expenseCatalogueError.value = null
                 _travelPolicy.value = null; _travelPolicyError.value = null; _travelPolicySaving.value = false; _travelPolicySaveMessage.value = null
+                _effectiveTravelPolicy.value = null; _effectiveTravelPolicyError.value = null; _effectiveTravelPolicyBusy.value = false; effectiveTravelPolicyScope = null
                 _viewDepartment.value = null
                 _selectedTab.value = 0
                 _sharedSnapshot.value = null; _sharedError.value = null; _sharedBusy.value = false

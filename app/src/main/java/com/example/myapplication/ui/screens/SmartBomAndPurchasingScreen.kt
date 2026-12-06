@@ -73,9 +73,21 @@ fun SmartBomAndPurchasingScreen(
     scmsRepository: ScmsRepository,
     isAuthenticated: Boolean = false,
     sharedSnapshot: JsonObject? = null,
+    mainViewModel: com.example.myapplication.ui.viewmodel.MainViewModel? = null,
+    selectedProjectId: String = "",
+    onOpenApprovals: (() -> Unit)? = null,
     initialSubTab: Int = 0,
     visibleTabs: List<Int>? = null
 ) {
+    if (isAuthenticated && mainViewModel != null) {
+        SharedProjectBomMobileScreen(
+            viewModel = mainViewModel,
+            sharedSnapshot = sharedSnapshot,
+            selectedProjectFilter = selectedProjectId,
+            onOpenApprovals = { onOpenApprovals?.invoke() }
+        )
+        return
+    }
     val currentRole by scmsRepository.currentRole.collectAsState()
     val revisions by scmsRepository.bomRevisions.collectAsState()
     val activeRevisionId by scmsRepository.activeBomRevisionId.collectAsState()

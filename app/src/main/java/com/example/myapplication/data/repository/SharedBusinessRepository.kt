@@ -14,6 +14,9 @@ class SharedBusinessRepository(private val invoke: suspend (String,String,String
     suspend fun loadTravelPolicy(token:String,departmentId:String?):JsonObject = json.parseToJsonElement(
         invoke("get_travel_policy",buildJsonObject { if(departmentId.isNullOrBlank()) put("p_department",JsonNull) else put("p_department",departmentId) }.toString(),token).getOrThrow()
     ).jsonObject
+    suspend fun loadEffectiveTravelPolicy(token:String,departmentId:String,travelDate:String):JsonObject = json.parseToJsonElement(
+        invoke("get_effective_travel_policy",buildJsonObject { put("p_department",departmentId);put("p_travel_date",travelDate) }.toString(),token).getOrThrow()
+    ).jsonObject
     suspend fun saveTravelPolicy(token:String,departmentId:String?,value:JsonObject,version:Int,publish:Boolean):JsonObject = json.parseToJsonElement(
         invoke("save_travel_policy",buildJsonObject {
             if(departmentId.isNullOrBlank()) put("p_department",JsonNull) else put("p_department",departmentId)

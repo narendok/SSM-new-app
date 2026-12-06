@@ -178,6 +178,9 @@ fun SharedBusinessScreen(viewModel:MainViewModel,initialView:String="profile") {
     val travelPolicyError by viewModel.travelPolicyError.collectAsState()
     val travelPolicySaving by viewModel.travelPolicySaving.collectAsState()
     val travelPolicySaveMessage by viewModel.travelPolicySaveMessage.collectAsState()
+    val effectiveTravelPolicy by viewModel.effectiveTravelPolicy.collectAsState()
+    val effectiveTravelPolicyError by viewModel.effectiveTravelPolicyError.collectAsState()
+    val effectiveTravelPolicyBusy by viewModel.effectiveTravelPolicyBusy.collectAsState()
     val expenseOrganizationId=actor?.text("organization_id")?.ifBlank{actor.text("organizationId")}.orEmpty()
     val expenseDepartmentId=data?.rows("departments")?.firstOrNull { it.text("code")==dept }?.text("id").orEmpty()
     val expenseDepartmentScope=form["departmentId"]?.takeIf{it.isNotBlank()}?:expenseDepartmentId
@@ -185,9 +188,51 @@ fun SharedBusinessScreen(viewModel:MainViewModel,initialView:String="profile") {
     var policyEditorVisible by remember { mutableStateOf(false) }
     val expenseProjects=data?.rows("projects").orEmpty()
     LaunchedEffect(section,expenseDepartmentScope,expenseOrganizationId,policyScopeDepartment) { if(section=="budgets") { viewModel.refreshExpenseCategories(expenseDepartmentScope,expenseOrganizationId);viewModel.refreshTravelPolicy(policyScopeDepartment.ifBlank{null},force=true) } }
+    LaunchedEffect(section, action, form["requestType"], expenseDepartmentScope, form["travelStartDate"]) {
+        if(section=="budgets" && action=="request_expense" && form["requestType"]=="travel" && expenseDepartmentScope.isNotBlank()) {
+            val travelDate=form["travelStartDate"]?.takeIf(String::isNotBlank) ?: LocalDate.now(java.time.ZoneId.of("Asia/Calcutta")).toString()
+            viewModel.refreshEffectiveTravelPolicy(expenseDepartmentScope,travelDate)
+        }
+    }
     LaunchedEffect(locationRequestSaved) { if(locationRequestSaved>handledLocationRequestSaved){handledLocationRequestSaved=locationRequestSaved;showLocationRequest=false;form=form-"newLocationName"-"newLocationCity"-"newLocationReason";viewModel.refreshExpenseCategories(expenseDepartmentScope,expenseOrganizationId,true)} }
     val finance=role=="admin" || (role=="department_lead" && dept=="FIN")
     val service=role=="admin" || dept=="SIT"
+    val effectivePolicyIsActive=effectiveTravelPolicy?.get("isEffective")?.jsonPrimitive?.booleanOrNull==true
+    val effectivePolicyBand=effectiveTravelPolicy?.get("band") as? JsonObject
+    val effectivePolicyEmployeeBand=effectiveTravelPolicy?.get("employeeBand")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val effectivePolicyVersion=effectiveTravelPolicy?.get("policyVersion")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val selectedTravelLocation=expenseLocations.firstOrNull{it.text("id")==form["locationId"]}
+    val travelTripDays=runCatching {
+        val start=LocalDate.parse(form["travelStartDate"] ?: "")
+        val end=LocalDate.parse(form["travelEndDate"] ?: "")
+        if(end.isBefore(start)) 0 else java.time.temporal.ChronoUnit.DAYS.between(start,end).toInt()+1
+    }.getOrDefault(0)
+    fun travelNumber(key:String)=form[key]?.toDoubleOrNull() ?: 0.0
+    val activeTravelEstimate = if(effectivePolicyIsActive && effectivePolicyBand!=null && selectedTravelLocation!=null && travelTripDays>0) {
+        val transport=travelNumber("travelTransportEstimate")
+        val hotelRate=travelNumber("travelHotelRate")
+        val hotelNights=travelNumber("travelHotelNights")
+        val mealRate=travelNumber("travelMealRate")
+        val localRate=travelNumber("travelLocalRate")
+        val effectiveMealDays=if(form["travelMealDays"].isNullOrBlank())travelTripDays.toDouble() else travelNumber("travelMealDays")
+        val effectiveLocalDays=if(form["travelLocalDays"].isNullOrBlank())travelTripDays.toDouble() else travelNumber("travelLocalDays")
+        val counts=listOf(hotelNights,effectiveMealDays,effectiveLocalDays)
+        val rawTravelNumbersValid=listOf("travelTransportEstimate","travelHotelRate","travelHotelNights","travelMealRate","travelMealDays","travelLocalRate","travelLocalDays").all { key ->
+            form[key].isNullOrBlank() || form[key]?.toDoubleOrNull()?.isFinite()==true
+        }
+        val valid=rawTravelNumbersValid && listOf(transport,hotelRate,hotelNights,mealRate,effectiveMealDays,localRate,effectiveLocalDays).all{it.isFinite()&&it>=0} &&
+            counts.all{it%1.0==0.0&&it<=travelTripDays}
+        if(valid) {
+            val estimate=transport+hotelRate*hotelNights+mealRate*effectiveMealDays+localRate*effectiveLocalDays
+            val advancePercent=(effectiveTravelPolicy?.get("policy") as? JsonObject)?.get("advancePercent")?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0
+            val cap=kotlin.math.floor(estimate*advancePercent/100.0)
+            val cityTier=selectedTravelLocation.text("cityTier")
+            val hotelCap=effectivePolicyBand[if(cityTier=="metro")"hotelMetro" else "hotelOther"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0
+            val mealCap=effectivePolicyBand["mealsPerDay"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0
+            val localCap=effectivePolicyBand["localPerDay"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0
+            Triple(estimate,cap,(hotelNights>0&&hotelRate>hotelCap)||(effectiveMealDays>0&&mealRate>mealCap)||(effectiveLocalDays>0&&localRate>localCap)||travelNumber("amount")>cap)
+        } else null
+    } else null
     fun kind(k:String)=all.filter { it.text("kind")==k }
     fun payload(item:JsonObject)=item["data"] as? JsonObject ?: buildJsonObject {}
     fun open(a:String,item:JsonObject?=null,defaults:Map<String,String> = emptyMap()) { action=a;target=item;form=defaults;validationMessage="";viewModel.clearBusinessError() }
@@ -215,16 +260,25 @@ fun SharedBusinessScreen(viewModel:MainViewModel,initialView:String="profile") {
         if(a=="request_expense") {
             val requestType=form["requestType"]?:"travel"
             val travelDateError=if(requestType=="travel") travelDateValidationMessage(form["travelStartDate"],form["travelEndDate"]) else null
-            val missing=when {
+            if(role=="admin" && expenseDepartmentScope.isBlank()) { validationMessage="Choose a department first so its expense settings and approval route can be applied.";return }
+            if(requestType=="travel" && expenseDepartmentScope.isNotBlank() && effectiveTravelPolicyBusy) { validationMessage="Checking the effective travel policy. Wait a moment and retry.";return }
+            if(requestType=="travel" && expenseDepartmentScope.isNotBlank() && effectiveTravelPolicyError!=null) { validationMessage="The applicable travel policy could not be checked. Refresh and retry before submitting.";return }
+        val requestedAmount=form["amount"]?.toDoubleOrNull()
+        val missing=when {
                 form["category"].isNullOrBlank()->"Choose a Finance category."
-                (form["amount"]?.toDoubleOrNull()?:0.0)<=0.0->"Enter an estimate greater than zero."
+            requestedAmount==null||!requestedAmount.isFinite()||requestedAmount<=0.0->"Enter an amount greater than zero."
                 form["currency"].isNullOrBlank()->"Choose a currency."
                 form["requiredDate"].isNullOrBlank()->"Enter a required date."
                 travelDateError!=null->travelDateError
                 requestType=="travel"&&form["locationId"].isNullOrBlank()->"Choose an approved shared travel location."
+                requestType=="travel"&&effectivePolicyIsActive&&effectivePolicyEmployeeBand !in setOf("staff","manager","senior")->"HR/Admin must assign your travel-policy band before a capped travel request can be submitted."
+                requestType=="travel"&&effectivePolicyIsActive&&effectivePolicyBand==null->"The active travel-policy band is unavailable. Ask HR/Admin to correct the shared profile or policy."
+                requestType=="travel"&&effectivePolicyIsActive&&activeTravelEstimate==null->"Enter a valid itemized travel estimate within the trip dates."
+                requestType=="travel"&&effectivePolicyIsActive&&(activeTravelEstimate?.first?:0.0)<=0.0->"Enter a positive itemized travel estimate."
+                requestType=="travel"&&effectivePolicyIsActive==true&&(activeTravelEstimate?.third==true)&&form["travelPolicyExceptionReason"].orEmpty().trim().length<3->"Add a reason for exceeding a policy limit so Finance/Admin can review it."
                 requestType=="reimbursement"&&form["merchant"].isNullOrBlank()->"Enter the merchant or payee."
                 requestType=="purchase"&&form["itemOrService"].isNullOrBlank()->"Enter the good or service needed."
-                requestType=="purchase"&&form["purchaseKind"]=="service"&&(form["serviceSeats"]?.toDoubleOrNull()?:0.0)<=0.0->"Enter positive service seats or units."
+                requestType=="purchase"&&form["purchaseKind"]=="service"&&form["serviceSeats"]?.toDoubleOrNull()?.let{!it.isFinite()||it<=0.0}!=false->"Enter positive service seats or units."
                 else->""
             }
             if(missing.isNotBlank()){validationMessage=missing;return}
@@ -539,7 +593,7 @@ fun SharedBusinessScreen(viewModel:MainViewModel,initialView:String="profile") {
             }
         }
     }
-    if(action!=null)AlertDialog(onDismissRequest={if(!busy)action=null},title={Text(action!!.replace('_',' '),style=MaterialTheme.typography.titleMedium)},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+    if(action!=null)AlertDialog(onDismissRequest={if(!busy)action=null},title={Text(if(action=="request_expense")"New Expense / Purchase Request" else action!!.replace('_',' '),style=MaterialTheme.typography.titleMedium)},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)) {
         @Composable fun field(key:String,label:String,modifier:Modifier=Modifier,numeric:Boolean=false){OutlinedTextField(value=form[key].orEmpty(),onValueChange={value->form=form+(key to if(key=="currency")value.uppercase() else value)},label={Text(label,style=MaterialTheme.typography.bodySmall)},modifier=modifier.fillMaxWidth().heightIn(min=52.dp,max=58.dp),textStyle=MaterialTheme.typography.bodyMedium,singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=if(numeric)KeyboardType.Decimal else KeyboardType.Text),enabled=!busy)}
         @Composable fun dateField(key:String,label:String,modifier:Modifier=Modifier){
             OutlinedButton(onClick={datePickerField=key},enabled=!busy,modifier=modifier.fillMaxWidth().heightIn(min=44.dp)){
@@ -553,6 +607,17 @@ fun SharedBusinessScreen(viewModel:MainViewModel,initialView:String="profile") {
                 val selectedProject=expenseProjects.firstOrNull{it.text("id")==form["projectId"]}
                 val projectPhase=selectedProject?.let{it.text("companyPhase").ifBlank{it.text("phase")}}.orEmpty()
                 val projectStage=selectedProject?.let{it.text("currentStage").ifBlank{it.text("stage")}}.orEmpty()
+                if(role=="admin") {
+                    val departments=data?.rows("departments").orEmpty().filter{it.text("id").isNotBlank()&&it.text("code")!="CLIENT"}
+                    val selectedDepartmentId=form["departmentId"].orEmpty()
+                    SharedSearchPicker(
+                        label="department",
+                        selectedLabel=departments.firstOrNull{it.text("id")==selectedDepartmentId}?.let{"${it.text("code")} · ${it.text("name")}"}?:"Choose department",
+                        options=departments.map{it.text("id") to "${it.text("code")} · ${it.text("name")}"},
+                        enabled=!busy,
+                        emptyText="No departments are available for this account."
+                    ){id->form=form+mapOf("departmentId" to id)-"category"-"locationId"-"serviceCatalogueId"-"supplierId"-"supplierName"}
+                } else Text("Department: ${actor?.text("department_name")?.ifBlank{dept}?:dept}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Project context (optional)",style=MaterialTheme.typography.labelSmall)
                 SharedSearchPicker(
                     label = "project",
@@ -612,6 +677,35 @@ fun SharedBusinessScreen(viewModel:MainViewModel,initialView:String="profile") {
                         }
                         if(expenseLocations.isEmpty())Text("No approved locations yet; use the review request or ask Admin/Finance to add one.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){dateField("travelStartDate","Start",Modifier.weight(1f));dateField("travelEndDate","End",Modifier.weight(1f))}
+                        if(expenseDepartmentScope.isNotBlank()) {
+                            when {
+                                effectiveTravelPolicyBusy -> Text("Checking the effective travel policy…",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                effectiveTravelPolicyError!=null -> Text("Travel policy could not be checked. Refresh before submitting.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                                effectiveTravelPolicy!=null && !effectivePolicyIsActive -> Text("No published travel policy applies to this department and start date. Policy caps will be checked once an effective policy is published.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                effectivePolicyIsActive && effectivePolicyBand==null -> Text("Active policy · employee band is not assigned. HR/Admin must set the band before a capped request can be sent.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                                effectivePolicyIsActive -> {
+                                    Text("Active travel policy · ${effectivePolicyBand?.text("label").orEmpty().ifBlank{effectivePolicyEmployeeBand}} · version ${effectivePolicyVersion.ifBlank{"0"}} · $travelTripDays day(s) · ${selectedTravelLocation?.text("cityTier")?.replaceFirstChar(Char::uppercase).orEmpty()} city",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        field("travelTransportEstimate","Transport estimate (₹)",Modifier.weight(1f),numeric=true)
+                                        field("travelHotelRate","Hotel / night (₹)",Modifier.weight(1f),numeric=true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        field("travelHotelNights","Hotel nights",Modifier.weight(1f),numeric=true)
+                                        field("travelMealRate","Meals / day (₹)",Modifier.weight(1f),numeric=true)
+                                        field("travelMealDays","Meal days",Modifier.weight(1f),numeric=true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        field("travelLocalRate","Local travel / day (₹)",Modifier.weight(1f),numeric=true)
+                                        field("travelLocalDays","Local travel days",Modifier.weight(1f),numeric=true)
+                                    }
+                                    activeTravelEstimate?.let { estimate ->
+                                        Text("Trip estimate ₹${"%,.0f".format(java.util.Locale("en","IN"),estimate.first)} · Advance ceiling ₹${"%,.0f".format(java.util.Locale("en","IN"),estimate.second)}${if(estimate.third)" · Finance/Admin exception review required" else ""}",style=MaterialTheme.typography.bodySmall,color=if(estimate.third)MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if(estimate.third)field("travelPolicyExceptionReason","Reason for exceeding a policy limit")
+                                    }
+                                    Text("The server rechecks policy caps. Transport is included in the estimate; no transport fare cap is configured.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
                     "reimbursement"->{field("merchant","Merchant / payee");dateField("expenseDate","Expense date");field("receiptReference","Receipt link / reference (optional)")}
                     else->{Text("Purchase type",style=MaterialTheme.typography.labelSmall);Row{FilterChip(selected=(form["purchaseKind"]?:"goods")=="goods",onClick={form=form+("purchaseKind" to "goods")},label={Text("Goods / materials")});FilterChip(selected=form["purchaseKind"]=="service",onClick={form=form+("purchaseKind" to "service")+("itemOrService" to "")+("serviceAction" to "new")},label={Text("Service")})};if(form["purchaseKind"]=="service") {field("serviceSearch","Find a company service");val matches=expenseServices.filter{it.text("name").contains(form["serviceSearch"].orEmpty(),ignoreCase=true)};LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){items(matches){serviceOption->val name=serviceOption.text("name");FilterChip(selected=form["itemOrService"]==name,onClick={form=form+("itemOrService" to name)+("serviceCatalogueId" to serviceOption.text("id"))+("supplierId" to serviceOption.text("supplierId"))+("supplierName" to serviceOption.text("provider"))+ ("billingCycle" to serviceOption.text("cycle"))+ ("serviceOwner" to serviceOption.text("owner"))},label={Text(name)})}};field("itemOrService","Service needed (or enter another)");select("serviceAction","Request",listOf("new" to "New service","renew" to "Renew existing service","seats" to "Add seats / capacity"));select("billingCycle","Billing cycle",listOf("Monthly" to "Monthly","Annual" to "Annual","One-time" to "One-time"));field("serviceSeats","Seats / units");field("serviceOwner","Responsible owner");if(form["serviceAction"]!="new")field("existingServiceReference","Subscription / contract reference")} else {field("itemOrService","Goods / materials needed");field("quantity","Quantity")};
@@ -632,22 +726,10 @@ fun SharedBusinessScreen(viewModel:MainViewModel,initialView:String="profile") {
                         field("quotationReference","Quote / invoice link or reference (optional)")}
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    field("amount","Estimate",Modifier.weight(1.25f))
+                    field("amount",if(requestType=="travel")"Advance requested (₹)" else "Amount requested (₹)",Modifier.weight(1.25f),numeric=true)
                     field("currency","Currency",Modifier.weight(0.75f))
                 }
                 dateField("requiredDate","Required date")
-                if(role=="admin") {
-                    val departments=data?.rows("departments").orEmpty()
-                    val selectedDepartmentId=form["departmentId"]?:expenseDepartmentId
-                    val selectedDepartmentName=departments.firstOrNull{it.text("id")==selectedDepartmentId}?.text("name")?:"Select department"
-                    SharedSearchPicker(
-                        label = "department",
-                        selectedLabel = selectedDepartmentName,
-                        options = departments.filter { it.text("id").isNotBlank() }.map { it.text("id") to "${it.text("name")} · ${it.text("code")}" },
-                        enabled = !busy,
-                        emptyText = "No departments are authorized for this profile."
-                    ) { id -> form = form + ("departmentId" to id) + ("category" to "") }
-                } else Text("Department: ${actor?.text("department_name")?.ifBlank{dept}?:dept} · restricted to your authorized profile",style=MaterialTheme.typography.bodySmall)
             }
             "allocate"->{
                 val departments=data?.rows("departments").orEmpty().filter{it.text("id").isNotBlank()&&it.text("code")!="CLIENT"}

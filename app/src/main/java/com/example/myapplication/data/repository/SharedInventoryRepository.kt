@@ -32,4 +32,27 @@ class SharedInventoryRepository(private val client: SupabaseClient) {
             accessToken
         ).getOrThrow()
     ).jsonObject
+
+    suspend fun updatePartCosting(recordId: String, expectedUpdatedAt: String, unitCost: Double,
+        currency: String, leadTimeWeeks: Double, supplierId: String?, accessToken: String): JsonObject =
+        json.parseToJsonElement(client.invokeRpc(
+            "update_shared_part_costing",
+            kotlinx.serialization.json.buildJsonObject {
+                put("p_record_id", JsonPrimitive(recordId))
+                put("p_expected_updated_at", JsonPrimitive(expectedUpdatedAt))
+                put("p_unit_cost", JsonPrimitive(unitCost))
+                put("p_currency", JsonPrimitive(currency))
+                put("p_lead_time_weeks", JsonPrimitive(leadTimeWeeks))
+                put("p_supplier_id", supplierId?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+            }.toString(), accessToken
+        ).getOrThrow()).jsonObject
+
+    suspend fun releaseProjectBom(recordId: String, expectedUpdatedAt: String, accessToken: String): JsonObject =
+        json.parseToJsonElement(client.invokeRpc(
+            "release_shared_project_bom",
+            kotlinx.serialization.json.buildJsonObject {
+                put("p_record_id", JsonPrimitive(recordId))
+                put("p_expected_updated_at", JsonPrimitive(expectedUpdatedAt))
+            }.toString(), accessToken
+        ).getOrThrow()).jsonObject
 }

@@ -26,6 +26,17 @@ class SharedTestRepository(private val invoke: suspend (String, String, String) 
         require(token.isNotBlank()) { "Authentication required" }
         return json.parseToJsonElement(invoke("get_customer_change_requests", "{}", token).getOrThrow()).jsonObject
     }
+    suspend fun loadProjectInputs(token: String): JsonObject {
+        require(token.isNotBlank()) { "Authentication required" }
+        return json.parseToJsonElement(invoke("get_project_input_sheets", "{}", token).getOrThrow()).jsonObject
+    }
+    suspend fun mutateProjectInput(token: String, action: String, payload: JsonObject): JsonObject {
+        require(token.isNotBlank()) { "Authentication required" }
+        return json.parseToJsonElement(invoke("mutate_project_input_sheet", buildJsonObject {
+            put("p_action", action)
+            put("p_payload", payload)
+        }.toString(), token).getOrThrow()).jsonObject
+    }
     suspend fun resetSamplePack(token: String, runId: String, requestId: String): JsonObject {
         require(token.isNotBlank()) { "Authentication required" }
         require(runCatching { java.util.UUID.fromString(requestId).toString() == requestId.lowercase() }.getOrDefault(false)) {

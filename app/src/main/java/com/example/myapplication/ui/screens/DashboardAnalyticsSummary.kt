@@ -126,7 +126,12 @@ fun DashboardAnalyticsSummary(
                         if (projectMode) "Linked records" to scopedRecords.size.toString() else "Records" to scopedRecords.size.toString(),
                         "Reviews" to actionableApprovals.toString()
                     ).forEach { (label, value) ->
-                        Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), shape = RoundedCornerShape(9.dp)) {
+                        Card(
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+                        ) {
                             Column(Modifier.padding(horizontal = 7.dp, vertical = 8.dp)) {
                                 Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

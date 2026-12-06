@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,10 +28,12 @@ import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.myapplication.data.model.AutomotiveProjects
 import com.example.myapplication.data.model.ProjectMetadata
 
@@ -60,6 +66,7 @@ fun ProjectFilterDropdown(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     val projectCatalog = remember(projects) {
         projects.filterNot { it.id == "ALL" }
     }
@@ -116,7 +123,7 @@ fun ProjectFilterDropdown(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { expanded = true }
+                        .clickable { searchQuery = ""; expanded = true }
                         .background(MaterialTheme.colorScheme.surface)
                         .border(
                             1.dp,
@@ -159,12 +166,31 @@ fun ProjectFilterDropdown(
                     )
                 }
 
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    modifier = Modifier.background(MaterialTheme.colorScheme.surface)
-                ) {
-                    projectCatalog.forEach { proj ->
+                if (expanded) {
+                    val filteredProjects = projectCatalog.filter { project ->
+                        searchQuery.isBlank() || listOf(project.reference, project.title, project.status, project.stage)
+                            .any { it.contains(searchQuery, ignoreCase = true) }
+                    }
+                    Dialog(onDismissRequest = { expanded = false }) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Choose project", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                    placeholder = { Text("Search project or reference") },
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 430.dp)) {
+                                    items(filteredProjects, key = { it.id }) { proj ->
                         val isSelected = proj.id == effectiveProjectId
                         DropdownMenuItem(
                             text = {
@@ -228,8 +254,12 @@ fun ProjectFilterDropdown(
                                 expanded = false
                             }
                         )
-                    }
-                    DropdownMenuItem(
+                                    }
+                                    if (filteredProjects.isEmpty()) item {
+                                        Text("No matching projects", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    item {
+                                        DropdownMenuItem(
                         text = {
                             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                 Text(
@@ -259,6 +289,11 @@ fun ProjectFilterDropdown(
                             expanded = false
                         }
                     )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

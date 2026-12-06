@@ -103,7 +103,8 @@ fun DepartmentRecordsHubScreen(
     mainViewModel: MainViewModel? = null,
     projectCatalog: List<ProjectMetadata> = emptyList(),
     onOpenVault: (() -> Unit)? = null,
-    onOpenBusinessWorkspace: ((String) -> Unit)? = null
+    onOpenBusinessWorkspace: ((String) -> Unit)? = null,
+    onOpenApprovals: (() -> Unit)? = null
 ) {
     val currentRole by scmsRepository.currentRole.collectAsState()
     val context = LocalContext.current
@@ -202,6 +203,9 @@ fun DepartmentRecordsHubScreen(
                         scmsRepository = scmsRepository,
                         isAuthenticated = isAuthenticated,
                         sharedSnapshot = workspaceSnapshot,
+                        mainViewModel = mainViewModel,
+                        selectedProjectId = selectedProjectId,
+                        onOpenApprovals = onOpenApprovals,
                         initialSubTab = 3,
                         visibleTabs = listOf(3)
                     )
@@ -211,6 +215,9 @@ fun DepartmentRecordsHubScreen(
                         scmsRepository = scmsRepository,
                         isAuthenticated = isAuthenticated,
                         sharedSnapshot = workspaceSnapshot,
+                        mainViewModel = mainViewModel,
+                        selectedProjectId = selectedProjectId,
+                        onOpenApprovals = onOpenApprovals,
                         initialSubTab = 2,
                         visibleTabs = listOf(2)
                     )
@@ -220,6 +227,9 @@ fun DepartmentRecordsHubScreen(
                         scmsRepository = scmsRepository,
                         isAuthenticated = isAuthenticated,
                         sharedSnapshot = workspaceSnapshot,
+                        mainViewModel = mainViewModel,
+                        selectedProjectId = selectedProjectId,
+                        onOpenApprovals = onOpenApprovals,
                         initialSubTab = 1,
                         visibleTabs = listOf(1)
                     )
@@ -243,6 +253,9 @@ fun DepartmentRecordsHubScreen(
                         scmsRepository = scmsRepository,
                         isAuthenticated = isAuthenticated,
                         sharedSnapshot = workspaceSnapshot,
+                        mainViewModel = mainViewModel,
+                        selectedProjectId = selectedProjectId,
+                        onOpenApprovals = onOpenApprovals,
                         initialSubTab = 0,
                         visibleTabs = listOf(0)
                     )
@@ -287,6 +300,9 @@ fun DepartmentRecordsHubScreen(
                         scmsRepository = scmsRepository,
                         isAuthenticated = isAuthenticated,
                         sharedSnapshot = workspaceSnapshot,
+                        mainViewModel = mainViewModel,
+                        selectedProjectId = selectedProjectId,
+                        onOpenApprovals = onOpenApprovals,
                         initialSubTab = 0,
                         visibleTabs = listOf(0)
                     )

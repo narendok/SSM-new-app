@@ -1634,7 +1634,7 @@ Live Supabase side-browser inspection confirmed project `jiqbxcqlywvvmhbgirzl` i
 
 ## 9.60 Backend deployment reconciliation — 21 November 2026
 
-The user clarified that the intended project is SlogFY's `ssm-one-staging` (`jiqbxcqlywvvmhbgirzl`), not the unrelated SSM organization, and instructed us to proceed. The authenticated Supabase side-browser was on its only branch, `main · PRODUCTION`, when the following seven migration changes were applied and recorded: `20261119153000`, `20261120110000`, `20261120173000`, `20261120194500`, `20261120222032`, `20261120233000`, and `20261120234000`. This section supersedes earlier notes that say these changes are unapplied.
+The user clarified that the intended project is SSM's `ssm-one-staging` (`jiqbxcqlywvvmhbgirzl`), not the unrelated SSM organization, and instructed us to proceed. The authenticated Supabase side-browser was on its only branch, `main · PRODUCTION`, when the following seven migration changes were applied and recorded: `20261119153000`, `20261120110000`, `20261120173000`, `20261120194500`, `20261120222032`, `20261120233000`, and `20261120234000`. This section supersedes earlier notes that say these changes are unapplied.
 
 The live server now has the serialized one-open-travel-advance rule; approved-location catalogue and request/review contract; role-scoped policy-value redaction; pending budget allocations with separate Admin/Finance review; canonical Finance category, internal department and Admin expense-scope guards; and published-policy travel band/itemized cap/exception routing. Successful SQL-editor readback in this pass confirmed the allocation pending-create, independent-review, canonical-category, Admin-scope and CLIENT-block markers. Earlier readbacks confirmed the location, travel cap/exception and active-policy guards.
 
@@ -1762,3 +1762,134 @@ Follow-up live inspection: the side browser accessibility tree loaded the Sales 
 ## 26 November 2026 — Android delivery checkpoint
 
 Shared Dashboard, task, approval, navigation, project-applicability and visual rules are owned by the [Cross-platform Master Plan](https://github.com/narendok/SSM-new/blob/main/SSM_ONE_MASTER_PLAN.md#26-november-2026--dashboard-task-approval-and-cross-client-rules). This subplan records Android implementation and device verification only. Android source commits `489ff72` and `fa17c3f` include record-linked OCR upload, role-aware task/dashboard work and applicable-project policy, but the current source was not freshly rebuilt/reinstalled during this plan reconciliation. Existing 24 November device checks cover the catalogue and representative Sales/HR interactions only. Per-type create/save/readback, full approval actions and shared queue readback, saved lifecycle settings parity, HR letter/asset reciprocal lifecycle, and a fresh Web↔Android round trip remain open. No shared business data was changed during plan reconciliation.
+
+
+## 9.75 Pixel 7 (API 35) Launch Optimization, Character Encoding Repair & UI Parity Refinement — 27 November 2026
+
+- **Pixel 7 (API 35) Emulator Optimization & Diagnostic:**
+  - Diagnosed initial cold launch latency and SystemUI delays on Pixel 7 (AVD API 35). High host RAM pressure (15.0 GB used of 15.8 GB total, only ~817 MB free) caused heavy OS disk paging.
+  - Enabled AOT speed compilation (`cmd package compile -m speed -f com.example.myapplication.staging`), cutting warm launch latency to 530 ms.
+  - Resolved Supabase host DNS resolution failure on QEMU slirp by routing to Google DNS (`8.8.8.8, 1.1.1.1`) and toggling Android Private DNS to opportunistic mode, stabilizing RTT to 67.8 ms. Saved warm QuickBoot snapshot `default_boot`.
+- **UTF-8 Character Encoding (Mojibake) Repair:**
+  - Scanned and corrected all 48 corrupted Windows-1252 double-encoded UTF-8 sequences in `ScmsRepository.kt` and 2 in `ScmsRepositoryTest.kt`.
+  - Restored engineering symbols: `±` (0x00B1, e.g. `±150V`, `±8 kV`), `°` (0x00B0, e.g. `-40°C to +85°C`), `§` (0x00A7), `·` (0x00B7), `²` (0x00B2), `₹` (0x20B9, Indian Rupee), and `≤` (0x2264). Repaired dropped dollar symbol on unit price `₹4,066/unit ($48.80)`. Verified 0 remaining encoding defects across the entire repository.
+- **UI Refinement & Compact Layout Polish:**
+  - *`ProjectDocumentsScreen.kt`:* Corrected "Authorized Workspace" / "TEST WORKSPACE · SIMULATION" status pill layout; moved badge below header with `softWrap = false, maxLines = 1`, completely eliminating vertical letter-by-letter wrapping.
+  - *`AdaptiveIngestionAndQualityScreen.kt`:* Sanitized stage labeling logic to dynamically detect existing `Stage` prefixes, preventing duplicate `"Stage Stage <N>"` rendering on server-loaded records while omitting blank trailing labels. Conditionalized subtitle to `(Shared TEST)` upon authentication.
+  - *`DocumentControlScreen.kt`:* Resolved missing department lead names in Directory tab by binding to the server's canonical `name` property from `get_organization_configuration()` with fallback initials and clean `joinToString(" · ")`, eliminating empty dot badges.
+  - *`SmartBomAndPurchasingScreen.kt`:* Updated Approved Vendor List (AVL) banner subtitle to conditionally display `(Shared TEST)` when authenticated.
+- **Automated Verification Suite:**
+  - Unit Tests (`:app:testDebugUnitTest`): **14 test suites, 111 tests, 0 failures, 0 errors, 0 skipped**.
+  - Connected UI Tests (`:app:connectedDebugAndroidTest` on Pixel 7 API 35): **4 test suites, 18 tests, 0 failures, 0 skipped** (`ExampleInstrumentedTest` 1, `ProjectDocumentsScreenTest` 12, `S10ProjectSelectionUiTest` 3, `Stage5ReceivingScreenTest` 2).
+  - All requirements verified in strict alignment with master plans in [`SSM-Planning`](file:///C:/Users/Admin/AndroidStudioProjects/SSM-new/SSM-Planning) (`SSM_ONE_MASTER_PLAN.md`, `Implementation Plan.md`, `Feature Roadmap/Sample Data and Test Plan.md`).
+
+## 9.38 Android project requirements, SOR and project BOM mobile parity — 30 November 2026
+
+- Android now has a shared Project Requirements workspace linked to existing Enquiry, Opportunity and Project records. It supports camera capture and file selection; image/PDF OCR uses on-device ML Kit, and text/CSV/JSON/DOCX/XLSX use structured local extraction. Extracted matches are suggestions only and require human review before saving to the shared input sheet. The original selected/captured file can be attached to its source record through the authenticated private controlled-document path (25 MB client cap); it is not sent to a hosted OCR service.
+- Android project BOM now reads the same shared project BOM records and canonical approved/released Inventory Parts, saves tentative revisions through the existing shared mutation API, carries the approved requirements-sheet reference, and lets users map final applicable EHW/PUR requirement values to explicitly selected Inventory Parts. Each line preserves requirement ID/label/value; the app does not infer compatibility. New part requests route to Purchasing review/costing, and release remains behind the existing server RPC and its authoritative checks.
+- Validation: `:app:testDebugUnitTest :app:assembleDebug` passed from isolated output `build-mobile-final2-20261130`; the resulting staging debug APK was installed on the connected Motorola. The device remained on the lock screen, so live screen interaction and authenticated shared save/readback were not verified; no shared business record was created or changed in this pass. OCR document variants and camera capture were not exercised on-device. No schema migration or deployment was performed.
+- Follow-up acceptance: unlock the device, authenticate to Shared TEST, inspect the Requirements screen and BOM part selector, then test a fictional SOR/requirement and Purchasing lifecycle only with explicit test data. Confirm Android/Web shared readback for an approved sheet and BOM, and confirm scanner format coverage with representative files. Do not claim live OCR or full shared BOM lifecycle E2E until these checks pass.
+
+## 9.39 Android BOM Inventory search refinement — 30 November 2026
+
+- Replaced plain Inventory dropdown menus in BOM lines and requirement-key-part selection with searchable pickers matching canonical Part reference, title, MPN, and manufacturer. Selection can attach a final applicable approved EHW/PUR requirement value to the line; the link is retained on save for traceability. Existing parts remain the only selectable line items; compatibility is not inferred.
+- Validation: `:app:testDebugUnitTest :app:assembleDebug` passed (44 Gradle tasks) in fresh isolated output `build-mobile-searchable-bom-20261130`; updated staging APK installed on Motorola Edge 50 Fusion. Device remains at Android keyguard; live UI interaction and shared save/readback remain pending. No shared data changed.
+- Further open work: authenticated project lifecycle stage execution/review actions are not yet surfaced in Android's project analysis screen; dynamic shared lifecycle/RACI settings parity and cross-client record readback remain open. HR letter and asset management screens already exist in the Android shared business view, but the current account has no rows for reciprocal issue/acknowledgment/assignment/return testing. Do not treat those workflows as live-verified.
+
+## 9.41 Android Work project actions and lifecycle handoff — 2 December 2026
+
+**Authority:** This is an Android implementation note. Keep shared product rules in the [SSM One Master Plan](https://github.com/narendok/SSM-new/blob/main/SSM_ONE_MASTER_PLAN.md) and Web-specific implementation in the Web plan; do not create a competing source of truth. Access/security acceptance is explicitly deferred in this UI pass, but server authorization remains authoritative.
+
+### Goal
+
+Make the Work screen useful immediately after login: show the searchable project list, let a person select a project or run an action from that project's own row, and open the correct project-scoped destination. Do not force a project onto ordinary department work where it does not apply. Keep Work free of department analytics; the dashboard owns compact counts, quick actions and a task summary, while Tasks owns the detailed queue including completed tasks.
+
+### Project-row actions
+
+- Every action must carry the exact project ID from its row into the destination. Selection, search result tap and row actions must agree on the same project.
+- Sales and project engineering (EHW/FW/SW/MECH): Records, Requirements & SOR, Reviews, Analysis.
+- HR/Ops: Records, Documents, Reviews, Analysis. Documents must open the full Documents/Vault screen with that project selected. Do not show Requirements & SOR as a default HR action; HR's non-project work must remain usable without a project.
+- Other departments: Records, Reviews, Analysis by default. Add a specialty action only after its destination and project linkage are implemented and verified; do not render dead or misleading controls.
+- Keep one quick-action set per project row. Do not duplicate the same set below the project list. Selecting a row opens its lifecycle/analysis section; the Analysis action must reach that same selected-project analysis.
+- Department scope changes labels/actions only in this pass. Do not claim authorization parity from UI filtering; preserve the authenticated server response as the security boundary and perform department/role access acceptance separately.
+
+### Broader lifecycle acceptance to preserve
+
+- Dashboard: compact department/project counts, quick actions, and role-appropriate task focus. Lead dashboard includes actionable pending approvals; member dashboard focuses on their work. Detailed task history and completed items stay in Tasks.
+- Work / Project Analysis: selected-project stage, progress, dependencies, linked tasks and records; add a readable project Gantt/timeline from the shared lifecycle schedule. Do not put aggregate analytics in Work.
+- Requirements: begin from the real Enquiry/Opportunity, guide the user through requirement capture and feasibility, then customer sign-off/freezing. Locked baseline values are revisioned and are the traceable source for later documents; never infer a selected part.
+- BOM: on the project's BOM page, allow line-by-line selection of canonical Inventory parts and controlled requests for new parts. Route each new part for project-linked Purchasing feasibility/cost review. Purchasing approval locks the accepted part/cost decision. Tentative BOM remains distinct from released BOM; release requires lifecycle completion and all applicable part approvals under server-side rules.
+- Smart Upload / SOR: upload must visibly extract and present SOR parameters for human review and map accepted values into the linked requirement sheet. State OCR capability and tested formats truthfully; an upload receipt alone is not successful extraction.
+- HR and shared documents/assets: preserve employee-letter creation/acknowledgment, training/compliance and asset assignment/return as shared, auditable workflows. Ordinary HR records must not require a project. Web and Android must read/write the same canonical records and revisions.
+
+### Acceptance checks for Antigravity
+
+1. Build and run the Android app using the known working JDK/Gradle setup; use a fresh build output path if a stale Gradle cache/output is locked. A cache lock is an environment failure, not evidence of a Kotlin source error.
+2. Inspect the Work screen on phone and tablet in light and dark themes: project search filters the list; row selection shows that project's analysis; each action opens the correct destination with that same project retained; no duplicate action panel or irrelevant HR Requirements/SOR action appears.
+3. Exercise each action without saving business data: Records opens the project-filtered Records view; Requirements & SOR opens full-screen for applicable departments; HR Documents opens the full Documents view; Reviews opens the standard approval/review UI with the project filter; Analysis selects and scrolls to the lifecycle details.
+4. Verify HR non-project records remain creatable/viewable without project selection. Verify the task queue and dashboard remain distinct, and Work contains no aggregate analytics.
+5. Once UI flow passes, verify authenticated server permissions and Web/Android shared readback using dedicated TEST data only. Do not create/update real business records. Record device, role, project, route, and evidence; do not equate successful compilation with live verification.
+
+### Change made in this pass and verification status
+
+- Android `ProjectAnalysisScreen` now chooses row action labels by department: Sales/Engineering include Requirements & SOR, HR/Ops gets Documents, and other departments get Records/Reviews/Analysis. HR Documents routes to the full Documents tab after selecting the project. The selected-project duplicate quick-action panel was removed.
+- A code-level issue was also addressed for Admin department view: the action set is derived from the selected department's shared code when one is selected, rather than always inheriting the Admin membership's department code.
+- Source changes are present and `git diff --check` passes. Kotlin compile has **not** been verified: the default Gradle wrapper hit an access-denied distribution lock; a cached-profile retry failed while Gradle tried to delete locked transform artifacts; a fresh Gradle user home then failed to create/delete Kotlin DSL instrumented cache output. No APK/device/live role test was produced in this pass. No shared record was written.
+
+## 9.42 Android implementation handoff: shared HR and project workflows — 2 December 2026
+
+This is the Android execution checklist for the cross-platform decisions in the [SSM One Master Plan](../../../SSM-Planning/SSM_ONE_MASTER_PLAN.md#2-december-2026--unified-web-and-android-execution-plan-workspace-hr-automation-and-project-lifecycle). Android is owned by the user/Antigravity for implementation; this checklist describes required behavior and verification, not completed work.
+
+### Mobile-first project Work and dashboard
+
+- Dashboard remains the landing summary with compact outlined counts, quick actions, brief role-aware task focus and actionable lead approvals. Members focus on their own tasks. Full task list/history/completed work stays in the canonical Tasks page.
+- Work shows searchable authorized project rows, not a department selector. Each project row can expand/open that project's analysis and compact applicable quick actions; search result, selected row and actions retain the same canonical project ID.
+- Project Analysis owns project lifecycle, linked requirements/records/tasks, and the readable Gantt/timeline from the pinned saved schedule. Do not put aggregate department analytics in Work.
+- Do not create a second Lead/HR Lead task board. Dashboard can show a compact preview with a link to Tasks; canonical Tasks owns timers and task execution for members. Lead assignment/review date controls belong to task management; members see their own timer/action state without redundant assignee label.
+- Quick actions are department/configuration-aware: Sales/project Engineering show applicable Requirements & SOR; HR/Ops uses HR Records and Documents and no default Requirements/SOR; other departments show only implemented Records/Reviews/Analysis actions. Ordinary HR tasks and records are projectless unless the specific record schema requires a project.
+
+### HR Automation in the HR main workspace
+
+- The HR Administration Hub must expose a clear Recruitment & HR Automation entry, separate from employee self-service and HR operational records. If the Android shared contract supports recruitment, render mobile-native pages for Vacancies, Applications, Offer Letters, Certificates, email configuration and audit activity. If no authenticated contract is available, show a truthful unavailable/link state rather than local sample CRUD or a misleading empty screen.
+- Respect existing backend `is_hr_automation_admin` and database authorization. UI role filtering is not a permission boundary. Do not expose resumes, candidate data or SMTP secrets to unauthorized users. SMTP credentials remain server/service-role only.
+- Keep employee-issued letters, training/policy/form assignments, assigned assets and asset return as existing shared HR workflows; do not merge candidate offer letters with employee letters.
+- The candidate Web migration `20261130000000_hr_automation_flow.sql` is not proof of hosted schema or an Android API. Check schema/deployment ledger and contract before implementation. Do not locally simulate operational HR data.
+
+### Mobile Smart Upload and requirements
+
+- Android uses the same shared ingestion/result contracts and canonical Enquiry/Opportunity/Project IDs as Web, while adapting presentation to a phone: stepwise/stacked Select file or camera → explicit Extract → review fields/mappings → source preview → unsaved draft preview → Save.
+- Preserve on-device OCR/structured extraction only for formats the app actually supports. Label extracted values as suggestions; show extraction errors and allow correction before save. Do not claim OCR ran merely because a file is attached.
+- SOR values may populate a reviewable requirements draft on the source Enquiry/Opportunity. Keep the frozen baseline unchanged until explicit authorized approval, customer sign-off and freeze. Save the file and record link through authenticated shared APIs only; no local-only fallback.
+- Dashboard and Work Smart Upload actions route into the same mobile flow. If server OCR/mapping has no mobile contract, disclose that limitation and keep the source attachment safely linked; do not show false extraction completion.
+
+### Requirements freeze, BOM, Purchasing and auto-drafted documents
+
+- Begin requirements from the real Enquiry/Opportunity and preserve canonical customer/source IDs. Run feasibility inputs/evidence and customer sign-off; freeze a revisioned baseline only through authorized existing server actions.
+- On the project BOM page, allow manual line-by-line searchable selection of canonical Inventory parts. For unmatched parts, call the existing shared create-part/request API and pass project and requirement traceability to Purchasing. Never create fake Inventory candidates locally.
+- Show Tentative BOM separate from Released BOM. Purchasing decisions must be attributable per applicable part and read from shared state. Release only through the server RPC after project completion, exact frozen baseline provenance and every required Purchasing approval; do not bypass immutable revision rules.
+- Auto-draft project documents only from explicitly locked requirement values and selected canonical parts. Make source revision and draft status visible, support mobile preview/review, and save as draft. Never infer part suitability or manufacture customer approval.
+- Project Analysis Gantt is informational; no lifecycle advancement from chart gestures. Stage review/advance actions require authorized server contracts and audit attribution.
+
+### Approval/task parity and mobile UI
+
+- Dashboard approval quick view opens actual approval content in the same standard detail/action components as the full Approvals page; the full page remains available for the complete queue/history. Department reviews use the same shared approval source and mutations.
+- Lead can assign a task from dashboard quick actions with project and optional configured stage, assignee and review due date. Task-page date entry is a simple native calendar picker. Member task execution exposes timer/action without a redundant assignee control.
+- Keep consistent compact controls, border/radius, icon placement and spacing in light/dark mode, adapting popups to full-height sheets where phone dimensions require.
+
+### Antigravity acceptance checklist
+
+1. Use the project-standard tested JDK 25 and documented Gradle wrapper; do not uninstall or switch machine-wide Java as part of app implementation. Build/tests are pending until Antigravity runs them successfully.
+2. Run unit tests and assemble the staging APK once after grouped feature changes; record outcome and APK. Do not confuse an environmental Gradle lock with compile success.
+3. Install/launch staging on a connected device and inspect Dashboard, Work list/search, project actions/analysis/Gantt, Tasks/calendar/timer, approvals, HR hub, Smart Upload and BOM. Include phone/tablet, light/dark, HR lead/member where test accounts exist.
+4. Use synthetic Shared TEST records only; prove shared readback and Web visibility for requirement draft/freeze, BOM line, Purchasing review and document link. Do not submit real business records or fabricate approvals. If a valid approved baseline is unavailable, report downstream release check as blocked, not passed.
+5. Keep screenshots/logs and verification summary; report unavailable API/deployment gaps explicitly. Source plan alone is not implementation acceptance.
+
+## 9.43 Pasted comprehensive roadmap review (3 December 2026)
+
+The proposal is broader than a mobile parity patch. Shared department codes, pipeline stages, versioned requirement schemas, HR/finance authorization and project lifecycle contracts are governed by the [SSM One master plan](../../../SSM-Planning/01_Master_Architecture_and_Governance/SSM_ONE_MASTER_PLAN.md). Do not independently rename Android enums or seed a 14-track list until the master reconciles the live 12-department registry against the role-architecture source's distinct EOL/QA/PUR/HR/SIT tracks and L0–L3 vs L1–L4 hierarchy.
+
+Mobile implementation should consume shared canonical department IDs, requirement revisions, auto-draft profiles, Purchasing decisions, HR workflows, financial transactions and server gates. It must not introduce local authoritative models, guessed RBAC aliases, fabricated station telemetry, or a second BOM/intake/approval store. Keep v1 requirement sheets readable and editable according to their existing contract when additive v2 schema is introduced.
+
+Native candidates after shared contracts are settled: mobile guided intake stepper and source/evidence review; compact lifecycle/Gantt with accessible parallel work lanes; role-scoped HR onboarding/leave/offboarding and credential alerts; financial request/match status; and camera/barcode/QR capture only for an authenticated server-backed EOL/dispatch/RMA contract. A native view is not evidence of live synchronization.
+
+Android scope handoff can use this sequence: (1) role/department identity mapping contract and aliases; (2) v2 requirement and auto-draft payload contract; (3) read-only Gantt/analysis from pinned lifecycle; (4) HR and financial workflows backed by existing secured endpoints; (5) any EOL scanners after station ledger/device contracts; (6) cross-client save/readback and failure-path verification. Run unit tests and assemble once after each coherent implementation batch. Current local build/device state is not changed by this planning review.

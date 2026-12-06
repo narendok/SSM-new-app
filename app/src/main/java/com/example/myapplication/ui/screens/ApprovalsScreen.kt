@@ -74,6 +74,11 @@ import com.example.myapplication.data.model.ApprovalCategory
 import com.example.myapplication.data.model.ApprovalDecisionRecord
 import com.example.myapplication.data.model.TravelPolicyRule
 import com.example.myapplication.data.repository.ScmsRepository
+import com.example.myapplication.data.model.SharedAccess
+import com.example.myapplication.ui.viewmodel.MainViewModel
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -81,11 +86,115 @@ import java.util.Locale
 fun ApprovalsScreen(
     scmsRepository: ScmsRepository,
     isAuthenticated: Boolean = false,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    viewModel: MainViewModel? = null,
+    sharedSnapshot: JsonObject? = null,
+    projectIdFilter: String? = null
 ) {
     val approvals by scmsRepository.approvals.collectAsState()
     val travelPolicyRules by scmsRepository.travelPolicyRules.collectAsState()
     val currentRole by scmsRepository.currentRole.collectAsState()
+
+    if (isAuthenticated && viewModel != null) {
+        val busy by viewModel.sharedBusy.collectAsState()
+        val error by viewModel.sharedError.collectAsState()
+        var pendingDecision by remember { mutableStateOf<Pair<JsonObject, String>?>(null) }
+        var decisionNotes by remember { mutableStateOf("") }
+        val records = SharedAccess.rows(sharedSnapshot, "records")
+        val allApprovals = SharedAccess.rows(sharedSnapshot, "approvals")
+        val projectApprovals = remember(allApprovals, records, projectIdFilter) {
+            if (projectIdFilter.isNullOrBlank()) allApprovals else allApprovals.filter { approval ->
+                val directProjectId = SharedAccess.text(approval, "project_id").ifBlank { SharedAccess.text(approval, "projectId") }
+                directProjectId == projectIdFilter || SharedAccess.projectIdForDocument(sharedSnapshot, approval) == projectIdFilter
+            }
+        }
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(if (projectIdFilter.isNullOrBlank()) "Approvals & Reviews" else "Project Reviews", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Shared requests · ${projectApprovals.count { SharedAccess.text(it, "outcome") == "pending" }} pending", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Default.Gavel, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (!error.isNullOrBlank()) Text(error.orEmpty(), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (projectApprovals.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                    Text(if (projectIdFilter.isNullOrBlank()) "No shared approval requests are available to this account." else "No approval requests are linked to this project.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                items(projectApprovals, key = { SharedAccess.text(it, "id") }) { approval ->
+                    val record = records.firstOrNull { SharedAccess.text(it, "id") == SharedAccess.text(approval, "record_id") }
+                    val canDecide = SharedAccess.canDecide(sharedSnapshot, approval)
+                    val outcome = SharedAccess.text(approval, "outcome").ifBlank { "pending" }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(SharedAccess.text(record ?: approval, "title").ifBlank { SharedAccess.text(approval, "action").ifBlank { "Approval request" } }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(outcome.replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelMedium, color = if (outcome == "pending") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            val reference = SharedAccess.text(record ?: approval, "reference")
+                            val type = SharedAccess.text(record ?: approval, "record_type")
+                            val departmentId = SharedAccess.text(approval, "reviewer_department_id")
+                            val department = SharedAccess.rows(sharedSnapshot, "departments").firstOrNull { SharedAccess.text(it, "id") == departmentId }
+                            val deptCode = department?.let { SharedAccess.text(it, "code") }.orEmpty()
+                            Text(listOf(reference, type, deptCode.takeIf(String::isNotBlank)?.let { "Reviewer: $it" }, "Evidence rev ${SharedAccess.text(approval, "evidence_revision").ifBlank { "—" }}").filterNotNull().filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            record?.let { row ->
+                                val fields = row["fields"] as? JsonObject
+                                val summary = fields?.entries?.take(4)?.map { (key, value) -> "$key: ${value.toString().trim('"')}" }?.joinToString(" · ").orEmpty()
+                                if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                            }
+                            val notes = SharedAccess.text(approval, "notes")
+                            if (notes.isNotBlank()) Text("Review note: $notes", style = MaterialTheme.typography.bodySmall)
+                            if (canDecide) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(enabled = !busy, onClick = { decisionNotes = ""; pendingDecision = approval to "approved" }) { Text("Approve") }
+                                    OutlinedButton(enabled = !busy, onClick = { decisionNotes = ""; pendingDecision = approval to "rejected" }) { Text("Reject") }
+                                    OutlinedButton(enabled = !busy, onClick = { decisionNotes = ""; pendingDecision = approval to "returned" }) { Text("Return") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        pendingDecision?.let { (approval, decision) ->
+            AlertDialog(
+                onDismissRequest = { if (!busy) pendingDecision = null },
+                title = { Text(when (decision) { "approved" -> "Approve review"; "rejected" -> "Reject review"; else -> "Return for rework" }) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Decision applies to evidence revision ${SharedAccess.text(approval, "evidence_revision").ifBlank { "—" }}. The server rechecks reviewer authority and current state.")
+                        OutlinedTextField(value = decisionNotes, onValueChange = { decisionNotes = it }, label = { Text(if (decision == "approved") "Decision notes (optional)" else "Rationale (required)") }, minLines = 2, enabled = !busy)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy && (decision == "approved" || decisionNotes.isNotBlank()), onClick = {
+                        viewModel.mutateSharedWorkspace("decide_approval", buildJsonObject {
+                            put("id", SharedAccess.text(approval, "id"))
+                            put("outcome", decision)
+                            put("expected_updated_at", SharedAccess.text(approval, "updated_at"))
+                            put("notes", decisionNotes.trim())
+                        })
+                        pendingDecision = null
+                    }) { Text("Submit decision") }
+                },
+                dismissButton = { TextButton(enabled = !busy, onClick = { pendingDecision = null }) { Text("Cancel") } }
+            )
+        }
+        return
+    }
 
     if (isAuthenticated) {
         Column(

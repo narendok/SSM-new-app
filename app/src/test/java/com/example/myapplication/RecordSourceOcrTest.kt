@@ -26,4 +26,5 @@ class RecordSourceOcrTest {
         assertEquals("targetDate", suggestRecordSourceField(date, fields))
         assertEquals("Northstar Cargo EV tracker expansion request", title.value)
     }
+
 }
