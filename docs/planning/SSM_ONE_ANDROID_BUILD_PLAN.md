@@ -1,6 +1,6 @@
 # SSM One Android Build Plan
 
-**Updated:** 15 November 2026
+**Updated:** 19 December 2026
 **Scope:** Android-specific implementation and verification. Shared product requirements belong to the cross-platform master plan; this is not a second master plan.
 
 **Target Repository:** `C:/Users/Admin/AndroidStudioProjects/SSM-new/SSM-new-app`
@@ -11,7 +11,11 @@
 **Non-project operations reference:** [Departmental Special Features, Non-Project Workflows, Asset & Budget Master Specification](https://github.com/narendok/SSM-new/blob/main/References/SCMS%20%E2%80%94%20Departmental%20Special%20Features%2C%20Non-Project%20Workflows%2C%20Asset%20%26%20Budget%20Master%20Specification.docx); consume its reconciled shared requirements through the Master Plan and its Web/Android subplans.
 **Backend handoff authority:** [`mobile_backend_contract.json`](../backend-handoff/mobile_backend_contract.json) records verified status and must be checked against the current deployed environment. [`stage5-remediation-20260924154357.sql.txt`](../backend-handoff/evidence/stage5-remediation-20260924154357.sql.txt) is source evidence only; it does not establish deployment. The former `MOBILE_BACKEND_CONTRACT.md`, `ANDROID_BACKEND_HANDOFF.md`, and `VERIFIED_MATERIAL_ISSUE_RETURN_CONTRACT_2026-09-27.md` links are stale/missing and are not authoritative.
 
-## Current shared feature contract — 15 November 2026
+## Current backend and Web coordination
+
+Use dedicated Supabase `ssm-one-test` (`nbmsfpdwpbfawxnfcdlo`) for Shared TEST only after independently verifying Android's local debug target. The old `ssm-one-staging` ref `jiqbxcqlywvvmhbgirzl` runs on its main production branch and cannot be used for synthetic writes. The December browser acceptance is Web-first. Android follows the same canonical project, requirement and document IDs via verified backend contracts. Do not infer a configured Android connection or live parity from the Web plan. See the [current roadmap](https://github.com/narendok/ssm-new-web/blob/main/docs/PROJECT_LIFECYCLE_ROADMAP.md).
+
+## Shared feature contract
 
 The [SSM One Master Plan](https://github.com/narendok/SSM-new/blob/main/SSM_ONE_MASTER_PLAN.md) is the authority for shared product rules. The [Multi-Track Lifecycle roadmap](https://github.com/narendok/SSM-new/blob/main/Electronics%20Multi-Track%20Lifecycle%20and%20APQP%20Roadmap.md) owns detailed phases, stage/task mappings and scheduling; the [Document Catalogue](https://github.com/narendok/SSM-new/blob/main/SSM%20One%20Document%20Catalogue%20-%20Auto-Drafting%20Audit%20and%20Native%20Upload%20Rules.md) owns document families and draft/upload/revision rules. This plan owns only the Android-specific interaction and verification.
 
@@ -47,18 +51,18 @@ All clients read and write the same authorized backend records and saved setting
 
 ## Builder handoff: backend connection and schema (11 November 2026)
 
-**Current connection verified on 11 November 2026:** Web `.env` and `.env.staging.local` both name `jiqbxcqlywvvmhbgirzl`. Supabase management reports this project (`ssm-one-staging`) ACTIVE_HEALTHY. Android now defaults to `ssmBackend=staging`, using the matching existing staging URL/key properties and `.staging` package. The older project remains an explicit legacy configuration; earlier historical audit sections naming it do not override this current target. No database was copied, renamed or promoted to production in this change.
+**Historical connection observed on 11 November 2026:** Web `.env` and `.env.staging.local` both name `jiqbxcqlywvvmhbgirzl`. Supabase management reports this project (`ssm-one-staging`) ACTIVE_HEALTHY. Android now defaults to `ssmBackend=staging`, using the matching existing staging URL/key properties and `.staging` package. The older project remains an explicit legacy configuration; these November settings do not authorize current TEST writes. No database was copied, renamed or promoted to production in this change.
 
 **Deployment check:** The live migration ledger lists 32 entries through `department_workspace_responsibilities`. Source file `20261110090000_multi_department_lead_access.sql` is not listed by version or name. Many deployed timestamps differ from source filenames; compare names and actual definitions rather than assuming timestamp equality. Full schema parity and authenticated cross-client behavior remain unverified. Do not enable or claim multi-department access solely from source presence.
 Read this section before implementing against the updated lifecycle. Existing contract snapshots are references, not proof that all new web features are deployed or available to Android.
 
 | Item | Authoritative source / action |
 | --- | --- |
-| Shared backend contract | [Backend Contracts](../../../SSM-Planning/Backend%20Contracts.md), plus the [Android RPC/decoder snapshot](../backend-handoff/mobile_backend_contract.json). Check deployed arguments, responses and permissions before enabling actions. |
-| Shared TEST / staging | `https://jiqbxcqlywvvmhbgirzl.supabase.co`; select explicitly with `-PssmBackend=staging` for local debug work. |
-| Production configuration | `https://rzskhndweihuczbdhoxk.supabase.co`; Legacy environment, accessible only through explicit `-PssmBackend=production`; the normal Android default now uses the newer shared TEST database. |
+| Shared backend contract | [Backend Contracts](https://github.com/narendok/SSM-new/blob/main/Backend%20Contracts.md), plus the [Android RPC/decoder snapshot](../backend-handoff/mobile_backend_contract.json). Check deployed arguments, responses and permissions before enabling actions. |
+| Shared TEST / debug | Confirm that `-PssmBackend=staging` resolves to `https://nbmsfpdwpbfawxnfcdlo.supabase.co` before any test writes. Android configuration and live role behavior require separate verification. |
+| Production configuration | Check the release build's configured target independently. Historical refs are evidence of past setups. Production is out of scope for synthetic records and TEST verification. |
 | Connection configuration | [local.properties.example](../../local.properties.example) documents exact property names. Actual keys belong in ignored `local.properties`; obtain the matching publishable key from the authorized project configuration. Never use a service-role key in the app. |
-| Schema and permissions source | [Web Supabase migrations](../../../ssm-new-web/supabase/migrations/) define schema evolution, RLS and RPCs. [Web generated types](../../../ssm-new-web/src/integrations/supabase/types.ts) assist navigation but must be checked against deployed schema. |
+| Schema and permissions source | [Web Supabase migrations](https://github.com/narendok/ssm-new-web/blob/main/supabase/migrations) define schema evolution, RLS and RPCs. [Web generated types](https://github.com/narendok/ssm-new-web/blob/main/src/integrations/supabase/types.ts) assist navigation but must be checked against deployed schema. |
 | Deployment status | Compare the selected project's actual migration ledger and function signatures with source. A source commit, passing build or browser-local demo does not prove deployment. Record the checked project, migration version and verification date in the existing backend contract when verified. |
 | Authentication and roles | Use real authenticated TEST identities, organization membership and server permissions. Verify one lead with multiple configured roles/departments, allowed and denied actions, and RACI-driven assignments. Demo persona selection is not authentication. |
 | Lifecycle/document inputs | Consume shared settings and project-pinned lifecycle/RACI revisions: phases 0–9, configured department stages and default tasks, document families, draft parameters, upload/storage references and approval state. Follow linked master/lifecycle/catalogue owners instead of duplicating definitions. |
@@ -75,7 +79,7 @@ The **SSM One Android Mobile Application** is the mobile companion for the SSM O
 
 ```mermaid
 flowchart TD
-    subgraph BackendAuthority["Current shared TEST backend (Supabase jiqbxcqlywvvmhbgirzl)"]
+    subgraph BackendAuthority["Dedicated Shared TEST backend (Supabase nbmsfpdwpbfawxnfcdlo)"]
         AUTH["Supabase Auth & User Identities"]
         RLS["Authoritative Row Level Security"]
         RPC["Controlled Transaction RPCs (Numbering, Atomicity)"]
@@ -627,7 +631,7 @@ Web consolidates department home/summary and project navigation into one page co
 
 ### 9.6 Antigravity continuation plan
 
-Continue using the [detailed portal completion handoff](../../../ssm-new-web/docs/ANTIGRAVITY_PORTAL_COMPLETION_HANDOFF_2026-10-19.md), especially sections 6–8 for backend prerequisites and Android acceptance. Workspace browser verification of web `8fabb5f` has passed (evidenced in `ssm-new-web` commit `46b1ac3` / `docs/evidence/WORKSPACE_CONSOLIDATION_2026-10-19.md`). Android runtime/source/build work was not performed in this increment. Preserve existing planning/context edits and the separate Android execution queue.
+Continue using the [detailed portal completion handoff](https://github.com/narendok/ssm-new-web/blob/main/docs/ANTIGRAVITY_PORTAL_COMPLETION_HANDOFF_2026-10-19.md), especially sections 6–8 for backend prerequisites and Android acceptance. Workspace browser verification of web `8fabb5f` has passed (evidenced in `ssm-new-web` commit `46b1ac3` / `docs/evidence/WORKSPACE_CONSOLIDATION_2026-10-19.md`). Android runtime/source/build work was not performed in this increment. Preserve existing planning/context edits and the separate Android execution queue.
 
 ### 9.6 Canonical firmware and software department naming — 19 October 2026
 
@@ -1838,7 +1842,7 @@ Make the Work screen useful immediately after login: show the searchable project
 
 ## 9.42 Android implementation handoff: shared HR and project workflows — 2 December 2026
 
-This is the Android execution checklist for the cross-platform decisions in the [SSM One Master Plan](../../../SSM-Planning/SSM_ONE_MASTER_PLAN.md#2-december-2026--unified-web-and-android-execution-plan-workspace-hr-automation-and-project-lifecycle). Android is owned by the user/Antigravity for implementation; this checklist describes required behavior and verification, not completed work.
+This is the Android execution checklist for the cross-platform decisions in the [SSM One Master Plan](https://github.com/narendok/SSM-new/blob/main/SSM_ONE_MASTER_PLAN.md#2-december-2026--unified-web-and-android-execution-plan-workspace-hr-automation-and-project-lifecycle). Android is owned by the user/Antigravity for implementation; this checklist describes required behavior and verification, not completed work.
 
 ### Mobile-first project Work and dashboard
 
@@ -1886,7 +1890,7 @@ This is the Android execution checklist for the cross-platform decisions in the 
 
 ## 9.43 Pasted comprehensive roadmap review (3 December 2026)
 
-The proposal is broader than a mobile parity patch. Shared department codes, pipeline stages, versioned requirement schemas, HR/finance authorization and project lifecycle contracts are governed by the [SSM One master plan](../../../SSM-Planning/01_Master_Architecture_and_Governance/SSM_ONE_MASTER_PLAN.md). Do not independently rename Android enums or seed a 14-track list until the master reconciles the live 12-department registry against the role-architecture source's distinct EOL/QA/PUR/HR/SIT tracks and L0–L3 vs L1–L4 hierarchy.
+The proposal is broader than a mobile parity patch. Shared department codes, pipeline stages, versioned requirement schemas, HR/finance authorization and project lifecycle contracts are governed by the [SSM One master plan](https://github.com/narendok/SSM-new/blob/main/01_Master_Architecture_and_Governance/SSM_ONE_MASTER_PLAN.md). Do not independently rename Android enums or seed a 14-track list until the master reconciles the live 12-department registry against the role-architecture source's distinct EOL/QA/PUR/HR/SIT tracks and L0–L3 vs L1–L4 hierarchy.
 
 Mobile implementation should consume shared canonical department IDs, requirement revisions, auto-draft profiles, Purchasing decisions, HR workflows, financial transactions and server gates. It must not introduce local authoritative models, guessed RBAC aliases, fabricated station telemetry, or a second BOM/intake/approval store. Keep v1 requirement sheets readable and editable according to their existing contract when additive v2 schema is introduced.
 
