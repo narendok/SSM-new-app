@@ -5,7 +5,7 @@
 - [Cross-platform master plan](https://github.com/narendok/SSM-new/blob/main/SSM_ONE_MASTER_PLAN.md)
 - [Web implementation plan](https://github.com/narendok/ssm-new-web/blob/main/SSM_ONE_WEB_IMPLEMENTATION_PLAN.md)
 - [Android build plan](planning/SSM_ONE_ANDROID_BUILD_PLAN.md)
-- [Canonical document catalogue](https://github.com/narendok/SSM-new/blob/main/SSM%20One%20Document%20Catalogue%20-%20Auto-Drafting%20Audit%20and%20Native%20Upload%20Rules.md)
+- [Canonical drafting and document-control workflow](https://github.com/narendok/SSM-new/blob/main/01_Master_Architecture_and_Governance/Customer_Baseline_Auto_Drafting_All_Departments.md)
 - [Electronics lifecycle roadmap](https://github.com/narendok/SSM-new/blob/main/Electronics%20Multi-Track%20Lifecycle%20and%20APQP%20Roadmap.md)
 - [Sample Data and Test Plan](https://github.com/narendok/SSM-new/blob/main/Feature%20Roadmap/Sample%20Data%20and%20Test%20Plan.md)
 
